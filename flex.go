@@ -472,6 +472,45 @@ func (f *flexEmbed) layout(width, height int, container *containerEmbed) {
 		}
 	}
 
+	// §9.5. Main-Axis Alignment
+	// This comes before the cross size, which can depend on the exact pixels
+	// that an item covers on the main axis.
+	for l := range lines {
+		line := &lines[l]
+		total := 0.0
+		for _, child := range line.child {
+			total += child.mainSize +
+				(child.mainMargin[0] + child.mainMargin[1])
+		}
+		remFree := containerMainSize - total
+		// Gaps cannot be negative. Overflowing items are packed from the start
+		// instead of being pulled on top of each other.
+		gapSpace := math.Max(0, remFree)
+		off, spacing := 0.0, 0.0
+		switch f.Justify {
+		case JustifyStart:
+		case JustifyEnd:
+			off = remFree
+		case JustifyCenter:
+			off = remFree / 2
+		case JustifySpaceBetween:
+			spacing = gapSpace / float64(len(line.child)-1)
+		case JustifySpaceAround:
+			spacing = gapSpace / float64(len(line.child))
+			off = spacing / 2
+			// Overflowing items start at the left or top edge even when the
+			// direction is reversed. That edge is the main-end side there.
+			if remFree < 0 && f.Direction.isReverse() {
+				off = remFree
+			}
+		}
+		for _, child := range line.child {
+			child.mainOffset = off + (child.mainMargin[0])
+			off += spacing + child.mainSize +
+				(child.mainMargin[0] + child.mainMargin[1])
+		}
+	}
+
 	// §9.4. Cross Size Determination
 	// Determine the hypothetical cross size of each item
 	for l := range lines {
@@ -531,43 +570,6 @@ func (f *flexEmbed) layout(width, height int, container *containerEmbed) {
 				crossMargin := child.crossMargin[0] + child.crossMargin[1]
 				child.crossSize = line.crossSize - crossMargin
 			}
-		}
-	}
-
-	// §9.5. Main-Axis Alignment
-	for l := range lines {
-		line := &lines[l]
-		total := 0.0
-		for _, child := range line.child {
-			total += child.mainSize +
-				(child.mainMargin[0] + child.mainMargin[1])
-		}
-		remFree := containerMainSize - total
-		// Gaps cannot be negative. Overflowing items are packed from the start
-		// instead of being pulled on top of each other.
-		gapSpace := math.Max(0, remFree)
-		off, spacing := 0.0, 0.0
-		switch f.Justify {
-		case JustifyStart:
-		case JustifyEnd:
-			off = remFree
-		case JustifyCenter:
-			off = remFree / 2
-		case JustifySpaceBetween:
-			spacing = gapSpace / float64(len(line.child)-1)
-		case JustifySpaceAround:
-			spacing = gapSpace / float64(len(line.child))
-			off = spacing / 2
-			// Overflowing items start at the left or top edge even when the
-			// direction is reversed. That edge is the main-end side there.
-			if remFree < 0 && f.Direction.isReverse() {
-				off = remFree
-			}
-		}
-		for _, child := range line.child {
-			child.mainOffset = off + (child.mainMargin[0])
-			off += spacing + child.mainSize +
-				(child.mainMargin[0] + child.mainMargin[1])
 		}
 	}
 
@@ -677,25 +679,20 @@ func (f *flexEmbed) layout(width, height int, container *containerEmbed) {
 	for l := range lines {
 		line := &lines[l]
 		for _, child := range line.child {
-			mainStart, mainEnd := child.mainOffset, child.mainOffset+child.mainSize
-			if f.Direction.isReverse() {
-				// Mirror both edges so that adjacent items round their shared
-				// edge to the same pixel.
-				mainStart, mainEnd = containerMainSize-mainEnd, containerMainSize-mainStart
-			}
+			mainStart, mainEnd := f.mainEdges(child, containerMainSize)
 			switch f.Direction {
 			case Row, RowReverse:
 				child.node.bounds = image.Rect(
-					round(mainStart),
+					mainStart,
 					round(child.crossOffset),
-					round(mainEnd),
+					mainEnd,
 					round(child.crossOffset+child.crossSize))
 			case Column, ColumnReverse:
 				child.node.bounds = image.Rect(
 					round(child.crossOffset),
-					round(mainStart),
+					mainStart,
 					round(child.crossOffset+child.crossSize),
-					round(mainEnd))
+					mainEnd)
 			default:
 				panic(fmt.Sprint("flex: bad direction ", f.Direction))
 			}
@@ -758,6 +755,17 @@ func (f *flexEmbed) setMainSize(v int) {
 	default:
 		panic(fmt.Sprint("flex: bad direction ", f.Direction))
 	}
+}
+
+// mainEdges returns the pixels where an item starts and ends on the main axis.
+func (f *flexEmbed) mainEdges(c *element, containerMainSize float64) (int, int) {
+	start, end := c.mainOffset, c.mainOffset+c.mainSize
+	if f.Direction.isReverse() {
+		// Mirror both edges so that adjacent items round their shared
+		// edge to the same pixel.
+		start, end = containerMainSize-end, containerMainSize-start
+	}
+	return round(start), round(end)
 }
 
 func (f *flexEmbed) isCrossSizeFixed(v *View) bool {
