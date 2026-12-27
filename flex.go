@@ -327,7 +327,11 @@ func (f *flexEmbed) layout(width, height int, container *containerEmbed) {
 			hypotheticalMainSize := child.flexBaseSize +
 				(child.mainMargin[0] + child.mainMargin[1])
 
-			if line.mainSize > 0 && line.mainSize+hypotheticalMainSize > containerMainSize {
+			// Zero-size items also occupy a line. Ignore them while the container
+			// has no size yet, or each would add a line to its intrinsic size.
+			occupied := line.mainSize > 0 ||
+				(containerMainSize > 0 && len(line.child) > 0)
+			if occupied && line.mainSize+hypotheticalMainSize > containerMainSize {
 				lines = append(lines, line)
 				line = flexLine{}
 			}
@@ -436,11 +440,29 @@ func (f *flexEmbed) layout(width, height int, container *containerEmbed) {
 					scaledShrinkFactor := float64(f.mainSize(
 						child.node.item.width(), child.node.item.height(),
 					)) * child.node.item.Shrink
-					r := float64(scaledShrinkFactor) / sumScaledShrinkFactor
+					// The sum is zero when no unfrozen item has any size to give up.
+					r := 0.0
+					if sumScaledShrinkFactor > 0 {
+						r = scaledShrinkFactor / sumScaledShrinkFactor
+					}
 					child.mainSize = float64(f.mainSize(
 						child.node.item.width(), child.node.item.height(),
 					)) - r*math.Abs(float64(remFreeSpace))
 				}
+			}
+
+			// Fix min violations. Items cannot shrink below zero, so freeze the
+			// ones that would and share the rest among the remaining items.
+			violated := false
+			for _, child := range line.child {
+				if !child.frozen && child.mainSize < 0 {
+					child.mainSize = 0
+					child.frozen = true
+					violated = true
+				}
+			}
+			if violated {
+				continue
 			}
 
 			for _, child := range line.child {
@@ -521,6 +543,9 @@ func (f *flexEmbed) layout(width, height int, container *containerEmbed) {
 				(child.mainMargin[0] + child.mainMargin[1])
 		}
 		remFree := containerMainSize - total
+		// Gaps cannot be negative. Overflowing items are packed from the start
+		// instead of being pulled on top of each other.
+		gapSpace := math.Max(0, remFree)
 		off, spacing := 0.0, 0.0
 		switch f.Justify {
 		case JustifyStart:
@@ -529,10 +554,15 @@ func (f *flexEmbed) layout(width, height int, container *containerEmbed) {
 		case JustifyCenter:
 			off = remFree / 2
 		case JustifySpaceBetween:
-			spacing = remFree / float64(len(line.child)-1)
+			spacing = gapSpace / float64(len(line.child)-1)
 		case JustifySpaceAround:
-			spacing = remFree / float64(len(line.child))
+			spacing = gapSpace / float64(len(line.child))
 			off = spacing / 2
+			// Overflowing items start at the left or top edge even when the
+			// direction is reversed. That edge is the main-end side there.
+			if remFree < 0 && f.Direction.isReverse() {
+				off = remFree
+			}
 		}
 		for _, child := range line.child {
 			child.mainOffset = off + (child.mainMargin[0])

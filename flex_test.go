@@ -1075,6 +1075,135 @@ func TestShrinkFixedMainSize(t *testing.T) {
 	require.Equal(t, image.Rect(0, 0, 100, 100), child.Frame())
 }
 
+func TestShrinkStopsAtZero(t *testing.T) {
+	tests := []struct {
+		name  string
+		width int
+		items []*View
+		want  []image.Rectangle
+	}{
+		{
+			name:  "remaining overflow goes to other items",
+			width: 50,
+			items: []*View{
+				{Width: 100, Shrink: 1},
+				{Width: 20, Shrink: 9},
+			},
+			want: []image.Rectangle{
+				image.Rect(0, 0, 50, 10),
+				image.Rect(50, 0, 50, 10),
+			},
+		},
+		{
+			name:  "fixed items overflow the container",
+			width: 100,
+			items: []*View{
+				{Width: 80},
+				{Width: 40, Shrink: 1},
+				{Width: 30},
+			},
+			want: []image.Rectangle{
+				image.Rect(0, 0, 80, 10),
+				image.Rect(80, 0, 80, 10),
+				image.Rect(80, 0, 110, 10),
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := &View{Width: tt.width, Height: 10}
+			root.AddChild(tt.items...)
+
+			root.Update()
+
+			for i, item := range tt.items {
+				assert.Equal(t, tt.want[i], item.Frame())
+			}
+		})
+	}
+}
+
+func TestShrinkZeroSizeItem(t *testing.T) {
+	root := &View{Width: 120, Height: 10}
+	left := &View{Width: 80}
+	spacer := &View{Grow: 1, Shrink: 1}
+	right := &View{Width: 40}
+	root.AddChild(left, spacer, right)
+
+	root.Update()
+
+	require.Equal(t, image.Rect(0, 0, 80, 10), left.Frame())
+	require.Equal(t, image.Rect(80, 0, 80, 10), spacer.Frame())
+	require.Equal(t, image.Rect(80, 0, 120, 10), right.Frame())
+}
+
+func TestJustifySpaceDistribution(t *testing.T) {
+	tests := []struct {
+		name    string
+		justify Justify
+		width   int
+		want    []image.Rectangle
+	}{
+		{
+			name:    "space-between with free space",
+			justify: JustifySpaceBetween,
+			width:   210,
+			want: []image.Rectangle{
+				image.Rect(0, 0, 80, 10),
+				image.Rect(110, 0, 150, 10),
+				image.Rect(180, 0, 210, 10),
+			},
+		},
+		{
+			name:    "space-around with free space",
+			justify: JustifySpaceAround,
+			width:   210,
+			want: []image.Rectangle{
+				image.Rect(10, 0, 90, 10),
+				image.Rect(110, 0, 150, 10),
+				image.Rect(170, 0, 200, 10),
+			},
+		},
+		{
+			name:    "space-between with overflow",
+			justify: JustifySpaceBetween,
+			width:   100,
+			want: []image.Rectangle{
+				image.Rect(0, 0, 80, 10),
+				image.Rect(80, 0, 80, 10),
+				image.Rect(80, 0, 110, 10),
+			},
+		},
+		{
+			name:    "space-around with overflow",
+			justify: JustifySpaceAround,
+			width:   100,
+			want: []image.Rectangle{
+				image.Rect(0, 0, 80, 10),
+				image.Rect(80, 0, 80, 10),
+				image.Rect(80, 0, 110, 10),
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := &View{Width: tt.width, Height: 10, Justify: tt.justify}
+			items := []*View{
+				{Width: 80},
+				{Width: 40, Shrink: 1},
+				{Width: 30},
+			}
+			root.AddChild(items...)
+
+			root.Update()
+
+			for i, item := range items {
+				assert.Equal(t, tt.want[i], item.Frame())
+			}
+		})
+	}
+}
+
 func TestResizeShrinkNestedGrow(t *testing.T) {
 	root := &View{Direction: Column}
 	children := make([]*View, 3)
@@ -1203,6 +1332,33 @@ func TestMarginsIncludedInParentSize(t *testing.T) {
 	require.Equal(t, 40, below.Frame().Min.Y)
 }
 
+func TestWrapAfterZeroSizeItem(t *testing.T) {
+	root := &View{Width: 100, Height: 20, Wrap: Wrap}
+	empty := &View{Height: 10}
+	wide := &View{Width: 120, Height: 10}
+	root.AddChild(empty, wide)
+
+	root.Update()
+
+	assert.Equal(t, image.Rect(0, 0, 0, 10), empty.Frame())
+	assert.Equal(t, image.Rect(0, 10, 120, 20), wide.Frame())
+}
+
+// A nested container is measured before its width is known. A zero-size item
+// must not add a line to the measured height when everything fits in one line.
+func TestZeroSizeItemKeepsNestedWrapHeight(t *testing.T) {
+	root := &View{Width: 100, Height: 100, Direction: Column}
+	row := &View{Wrap: Wrap}
+	row.AddChild(&View{Height: 10}, &View{Width: 10, Height: 10})
+	below := &View{Width: 10, Height: 10}
+	root.AddChild(row, below)
+
+	root.Update()
+
+	assert.Equal(t, image.Rect(0, 0, 100, 10), row.Frame())
+	assert.Equal(t, image.Rect(0, 10, 10, 20), below.Frame())
+}
+
 func TestMarginsInWrappedLineCrossSize(t *testing.T) {
 	flex := &View{
 		Width:     120,
@@ -1285,6 +1441,80 @@ func TestReverseJustify(t *testing.T) {
 	// justify-content: flex-end packs the items against the main-end (left) edge.
 	assert.Equal(t, image.Rect(50, 0, 100, 50), mocks[0].Frame)
 	assert.Equal(t, image.Rect(0, 0, 50, 50), mocks[1].Frame)
+}
+
+func TestReverseJustifyOverflow(t *testing.T) {
+	tests := []struct {
+		name      string
+		direction Direction
+		justify   Justify
+		want      []image.Rectangle
+	}{
+		{
+			name:      "row-reverse space-between",
+			direction: RowReverse,
+			justify:   JustifySpaceBetween,
+			want: []image.Rectangle{
+				image.Rect(20, 0, 100, 10),
+				image.Rect(-10, 0, 20, 10),
+			},
+		},
+		{
+			name:      "row-reverse space-around",
+			direction: RowReverse,
+			justify:   JustifySpaceAround,
+			want: []image.Rectangle{
+				image.Rect(30, 0, 110, 10),
+				image.Rect(0, 0, 30, 10),
+			},
+		},
+		{
+			name:      "column-reverse space-between",
+			direction: ColumnReverse,
+			justify:   JustifySpaceBetween,
+			want: []image.Rectangle{
+				image.Rect(0, 20, 10, 100),
+				image.Rect(0, -10, 10, 20),
+			},
+		},
+		{
+			name:      "column-reverse space-around",
+			direction: ColumnReverse,
+			justify:   JustifySpaceAround,
+			want: []image.Rectangle{
+				image.Rect(0, 30, 10, 110),
+				image.Rect(0, 0, 10, 30),
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := &View{Width: 100, Height: 10, Direction: tt.direction, Justify: tt.justify}
+			items := []*View{{Width: 80}, {Width: 30}}
+			if tt.direction == ColumnReverse {
+				root.Width, root.Height = 10, 100
+				items = []*View{{Height: 80}, {Height: 30}}
+			}
+			root.AddChild(items...)
+
+			root.Update()
+
+			for i, item := range items {
+				assert.Equal(t, tt.want[i], item.Frame())
+			}
+		})
+	}
+}
+
+func TestReverseSpaceAroundFreeSpace(t *testing.T) {
+	root := &View{Width: 200, Height: 10, Direction: RowReverse, Justify: JustifySpaceAround}
+	first, second := &View{Width: 50}, &View{Width: 50}
+	root.AddChild(first, second)
+
+	root.Update()
+
+	assert.Equal(t, image.Rect(125, 0, 175, 10), first.Frame())
+	assert.Equal(t, image.Rect(25, 0, 75, 10), second.Frame())
 }
 
 func TestReverseMargins(t *testing.T) {
