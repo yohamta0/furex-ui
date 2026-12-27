@@ -785,11 +785,11 @@ func (f *flexEmbed) mainEdges(c *element, containerMainSize float64) (int, int) 
 }
 
 // needsMeasure reports whether the size of an item depends on how it wraps
-// along the given axis. An item that wraps along both axes is only measured
-// where the container size is known. Measuring it twice at every level of the
-// tree would take exponential time.
+// along the given axis. There is nothing to measure against while the container
+// size is unknown. The container is then measured again once its parent knows
+// the size, and measuring at every level until then would make deep trees slow.
 func (f *flexEmbed) needsMeasure(item *View, row bool, containerSize float64) bool {
-	return item.hasWrap(row) && (containerSize > 0 || !item.hasWrap(!row))
+	return containerSize > 0 && item.hasWrap(row)
 }
 
 // measureMainSize calculates the main size of the content of an item, and the
