@@ -647,23 +647,25 @@ func (f *flexEmbed) layout(width, height int, container *containerEmbed) {
 	for l := range lines {
 		line := &lines[l]
 		for _, child := range line.child {
-			mainOffset := child.mainOffset
+			mainStart, mainEnd := child.mainOffset, child.mainOffset+child.mainSize
 			if f.Direction.isReverse() {
-				mainOffset = containerMainSize - child.mainOffset - child.mainSize
+				// Mirror both edges so that adjacent items round their shared
+				// edge to the same pixel.
+				mainStart, mainEnd = containerMainSize-mainEnd, containerMainSize-mainStart
 			}
 			switch f.Direction {
 			case Row, RowReverse:
 				child.node.bounds = image.Rect(
-					round(mainOffset),
+					round(mainStart),
 					round(child.crossOffset),
-					round(mainOffset+child.mainSize),
+					round(mainEnd),
 					round(child.crossOffset+child.crossSize))
 			case Column, ColumnReverse:
 				child.node.bounds = image.Rect(
 					round(child.crossOffset),
-					round(mainOffset),
+					round(mainStart),
 					round(child.crossOffset+child.crossSize),
-					round(mainOffset+child.mainSize))
+					round(mainEnd))
 			default:
 				panic(fmt.Sprint("flex: bad direction ", f.Direction))
 			}

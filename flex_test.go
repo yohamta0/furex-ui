@@ -1349,6 +1349,42 @@ func TestReverseMargins(t *testing.T) {
 	}
 }
 
+func TestReverseAdjacentItemsShareEdge(t *testing.T) {
+	tests := []struct {
+		name      string
+		direction Direction
+		mainAxis  func(p image.Point) int
+	}{
+		{
+			name:      "row-reverse",
+			direction: RowReverse,
+			mainAxis:  func(p image.Point) int { return p.X },
+		},
+		{
+			name:      "column-reverse",
+			direction: ColumnReverse,
+			mainAxis:  func(p image.Point) int { return p.Y },
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// These sizes put the edge between the last two items on a half pixel.
+			flex := &View{Width: 22, Height: 22, Direction: tt.direction}
+
+			mocks := [3]mockHandler{}
+			for i, grow := range []float64{5, 4, 3} {
+				flex.AddChild(&View{Grow: grow, Handler: &mocks[i]})
+			}
+
+			flex.Update()
+			flex.Draw(nil)
+
+			assert.Equal(t, tt.mainAxis(mocks[0].Frame.Min), tt.mainAxis(mocks[1].Frame.Max))
+			assert.Equal(t, tt.mainAxis(mocks[1].Frame.Min), tt.mainAxis(mocks[2].Frame.Max))
+		})
+	}
+}
+
 func flexItemBounds(parent *View, child *View) image.Rectangle {
 	mock := &mockHandler{}
 	child.Handler = mock
