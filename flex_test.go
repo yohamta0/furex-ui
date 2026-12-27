@@ -1427,6 +1427,48 @@ func TestReverseAdjacentItemsShareEdge(t *testing.T) {
 	}
 }
 
+func TestReverseAutoSizedContainer(t *testing.T) {
+	tests := []struct {
+		name      string
+		direction Direction
+		first     image.Rectangle
+		second    image.Rectangle
+	}{
+		{
+			name:      "row-reverse",
+			direction: RowReverse,
+			first:     image.Rect(30, 0, 60, 20),
+			second:    image.Rect(0, 0, 30, 20),
+		},
+		{
+			name:      "column-reverse",
+			direction: ColumnReverse,
+			first:     image.Rect(0, 20, 30, 40),
+			second:    image.Rect(0, 0, 30, 20),
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mocks := [2]mockHandler{}
+			first := &View{Width: 30, Height: 20, Handler: &mocks[0]}
+			// The second item has no cross size, so it stretches to the first.
+			second := &View{Width: 30, Handler: &mocks[1]}
+			if tt.direction == ColumnReverse {
+				second = &View{Height: 20, Handler: &mocks[1]}
+			}
+
+			root := &View{Width: 200, Height: 200, AlignItems: AlignItemStart}
+			root.AddChild((&View{Direction: tt.direction}).AddChild(first, second))
+
+			root.Update()
+			root.Draw(nil)
+
+			assert.Equal(t, tt.first, mocks[0].Frame)
+			assert.Equal(t, tt.second, mocks[1].Frame)
+		})
+	}
+}
+
 func flexItemBounds(parent *View, child *View) image.Rectangle {
 	mock := &mockHandler{}
 	child.Handler = mock
