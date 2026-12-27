@@ -447,6 +447,20 @@ func (f *flexEmbed) layout(width, height int, container *containerEmbed) {
 				}
 			}
 
+			// Fix min violations. Items cannot shrink below zero, so freeze the
+			// ones that would and share the rest among the remaining items.
+			violated := false
+			for _, child := range line.child {
+				if !child.frozen && child.mainSize < 0 {
+					child.mainSize = 0
+					child.frozen = true
+					violated = true
+				}
+			}
+			if violated {
+				continue
+			}
+
 			for _, child := range line.child {
 				child.frozen = true
 			}

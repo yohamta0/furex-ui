@@ -1075,6 +1075,54 @@ func TestShrinkFixedMainSize(t *testing.T) {
 	require.Equal(t, image.Rect(0, 0, 100, 100), child.Frame())
 }
 
+func TestShrinkStopsAtZero(t *testing.T) {
+	tests := []struct {
+		name  string
+		width int
+		items []*View
+		want  []image.Rectangle
+	}{
+		{
+			name:  "remaining overflow goes to other items",
+			width: 50,
+			items: []*View{
+				{Width: 100, Shrink: 1},
+				{Width: 20, Shrink: 9},
+			},
+			want: []image.Rectangle{
+				image.Rect(0, 0, 50, 10),
+				image.Rect(50, 0, 50, 10),
+			},
+		},
+		{
+			name:  "fixed items overflow the container",
+			width: 100,
+			items: []*View{
+				{Width: 80},
+				{Width: 40, Shrink: 1},
+				{Width: 30},
+			},
+			want: []image.Rectangle{
+				image.Rect(0, 0, 80, 10),
+				image.Rect(80, 0, 80, 10),
+				image.Rect(80, 0, 110, 10),
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := &View{Width: tt.width, Height: 10}
+			root.AddChild(tt.items...)
+
+			root.Update()
+
+			for i, item := range tt.items {
+				assert.Equal(t, tt.want[i], item.Frame())
+			}
+		})
+	}
+}
+
 func TestShrinkZeroSizeItem(t *testing.T) {
 	root := &View{Width: 120, Height: 10}
 	left := &View{Width: 80}
