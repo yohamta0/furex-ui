@@ -310,7 +310,7 @@ func (f *flexEmbed) layout(width, height int, container *containerEmbed) {
 	// The main size of an item that wraps along the cross axis depends on its
 	// cross size.
 	for i, c := range children {
-		if !f.isMainSizeFixed(c.node.item) && f.needsMeasure(c.node.item, !f.Direction.isRow(), containerCrossSize) {
+		if f.needsMeasure(c.node.item, !f.Direction.isRow(), containerCrossSize) {
 			f.measureMainSize(c.node, int(containerCrossSize))
 			children[i].flexBaseSize = float64(f.flexBaseSize(c.node))
 		}
@@ -792,7 +792,8 @@ func (f *flexEmbed) needsMeasure(item *View, row bool, containerSize float64) bo
 	return item.hasWrap(row) && (containerSize > 0 || !item.hasWrap(!row))
 }
 
-// measureMainSize calculates the main size of the content of an item.
+// measureMainSize calculates the main size of the content of an item, and the
+// cross size if the item is not stretched. A fixed main size is kept.
 func (f *flexEmbed) measureMainSize(c *child, containerCrossSize int) {
 	item, row := c.item, f.Direction.isRow()
 	margin := f.crossMargin(c)
@@ -802,10 +803,12 @@ func (f *flexEmbed) measureMainSize(c *child, containerCrossSize int) {
 		crossSize = item.fitSize(!row, crossSize)
 	}
 
-	if row {
-		item.layout(0, crossSize, &item.containerEmbed)
-	} else {
-		item.layout(crossSize, 0, &item.containerEmbed)
+	if !f.isMainSizeFixed(item) {
+		if row {
+			item.layout(0, crossSize, &item.containerEmbed)
+		} else {
+			item.layout(crossSize, 0, &item.containerEmbed)
+		}
 	}
 	if !stretched {
 		if row {

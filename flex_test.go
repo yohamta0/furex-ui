@@ -1402,6 +1402,13 @@ func TestNestedWrapSize(t *testing.T) {
 			wantBelow: image.Rect(0, 20, 10, 30),
 		},
 		{
+			name:      "fixed height not stretched",
+			align:     AlignItemStart,
+			row:       (&View{Wrap: Wrap, Height: 40}).AddChild(&View{Width: 10, Height: 10}, &View{Width: 30, Height: 10}),
+			wantRow:   image.Rect(0, 0, 40, 40),
+			wantBelow: image.Rect(0, 40, 10, 50),
+		},
+		{
 			name:      "inside another container",
 			row:       (&View{Direction: Column}).AddChild(wrapView(4, 30)),
 			wantRow:   image.Rect(0, 0, 100, 20),
