@@ -1479,6 +1479,17 @@ func TestReverseJustifyOverflow(t *testing.T) {
 	}
 }
 
+func TestReverseSpaceAroundFreeSpace(t *testing.T) {
+	root := &View{Width: 200, Height: 10, Direction: RowReverse, Justify: JustifySpaceAround}
+	first, second := &View{Width: 50}, &View{Width: 50}
+	root.AddChild(first, second)
+
+	root.Update()
+
+	assert.Equal(t, image.Rect(125, 0, 175, 10), first.Frame())
+	assert.Equal(t, image.Rect(25, 0, 75, 10), second.Frame())
+}
+
 func TestReverseMargins(t *testing.T) {
 	tests := []struct {
 		name      string
