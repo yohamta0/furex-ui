@@ -13,6 +13,8 @@ type Direction uint8
 const (
 	Row Direction = iota
 	Column
+	RowReverse
+	ColumnReverse
 )
 
 func (d Direction) String() string {
@@ -21,9 +23,18 @@ func (d Direction) String() string {
 		return "row"
 	case Column:
 		return "column"
+	case RowReverse:
+		return "row-reverse"
+	case ColumnReverse:
+		return "column-reverse"
 	default:
 		return fmt.Sprintf("unknown direction: %d", d)
 	}
+}
+
+// isReverse reports whether the main-start and main-end sides are swapped.
+func (d Direction) isReverse() bool {
+	return d == RowReverse || d == ColumnReverse
 }
 
 // Justify aligns items along the main axis.
@@ -241,7 +252,7 @@ func (f *flexEmbed) layout(width, height int, container *containerEmbed) {
 
 	// Depending on the flex container direction, apply calculation for width and height in percent.
 	switch f.Direction {
-	case Row:
+	case Row, RowReverse:
 		// Calculate the remaining width after taking out the fixed width items.
 		remFree := width
 		for _, c := range children {
@@ -264,7 +275,7 @@ func (f *flexEmbed) layout(width, height int, container *containerEmbed) {
 				c.node.item.calculatedHeight = int(float64(height) * c.node.item.HeightInPct / 100)
 			}
 		}
-	case Column:
+	case Column, ColumnReverse:
 		// Calculate the remaining height after taking out the fixed width items.
 		remFree := height
 		for _, c := range children {
@@ -636,24 +647,29 @@ func (f *flexEmbed) layout(width, height int, container *containerEmbed) {
 	for l := range lines {
 		line := &lines[l]
 		for _, child := range line.child {
+			mainStart, mainEnd := child.mainOffset, child.mainOffset+child.mainSize
+			if f.Direction.isReverse() {
+				// Mirror both edges so that adjacent items round their shared
+				// edge to the same pixel.
+				mainStart, mainEnd = containerMainSize-mainEnd, containerMainSize-mainStart
+			}
 			switch f.Direction {
-			case Row:
+			case Row, RowReverse:
 				child.node.bounds = image.Rect(
-					round(child.mainOffset),
+					round(mainStart),
 					round(child.crossOffset),
-					round(child.mainOffset+child.mainSize),
+					round(mainEnd),
 					round(child.crossOffset+child.crossSize))
-				child.node.item.setFrame(child.node.bounds.Add(f.frame.Min))
-			case Column:
+			case Column, ColumnReverse:
 				child.node.bounds = image.Rect(
 					round(child.crossOffset),
-					round(child.mainOffset),
+					round(mainStart),
 					round(child.crossOffset+child.crossSize),
-					round(child.mainOffset+child.mainSize))
-				child.node.item.setFrame(child.node.bounds.Add(f.frame.Min))
+					round(mainEnd))
 			default:
 				panic(fmt.Sprint("flex: bad direction ", f.Direction))
 			}
+			child.node.item.setFrame(child.node.bounds.Add(f.frame.Min))
 		}
 	}
 }
@@ -683,9 +699,9 @@ type flexLine struct {
 
 func (f *flexEmbed) mainSize(x, y int) int {
 	switch f.Direction {
-	case Row:
+	case Row, RowReverse:
 		return x
-	case Column:
+	case Column, ColumnReverse:
 		return y
 	default:
 		panic(fmt.Sprint("flex: bad direction ", f.Direction))
@@ -694,9 +710,9 @@ func (f *flexEmbed) mainSize(x, y int) int {
 
 func (f *flexEmbed) setCrossSize(v int) {
 	switch f.Direction {
-	case Row:
+	case Row, RowReverse:
 		f.calculatedHeight = v
-	case Column:
+	case Column, ColumnReverse:
 		f.calculatedWidth = v
 	default:
 		panic(fmt.Sprint("flex: bad direction ", f.Direction))
@@ -705,9 +721,9 @@ func (f *flexEmbed) setCrossSize(v int) {
 
 func (f *flexEmbed) setMainSize(v int) {
 	switch f.Direction {
-	case Row:
+	case Row, RowReverse:
 		f.calculatedWidth = v
-	case Column:
+	case Column, ColumnReverse:
 		f.calculatedHeight = v
 	default:
 		panic(fmt.Sprint("flex: bad direction ", f.Direction))
@@ -716,9 +732,9 @@ func (f *flexEmbed) setMainSize(v int) {
 
 func (f *flexEmbed) isCrossSizeFixed(v *View) bool {
 	switch f.Direction {
-	case Row:
+	case Row, RowReverse:
 		return v.isHeightFixed()
-	case Column:
+	case Column, ColumnReverse:
 		return v.isWidthFixed()
 	default:
 		panic(fmt.Sprint("flex: bad direction ", f.Direction))
@@ -727,9 +743,9 @@ func (f *flexEmbed) isCrossSizeFixed(v *View) bool {
 
 func (f *flexEmbed) crossSize(x, y int) int {
 	switch f.Direction {
-	case Row:
+	case Row, RowReverse:
 		return y
-	case Column:
+	case Column, ColumnReverse:
 		return x
 	default:
 		panic(fmt.Sprint("flex: bad direction ", f.Direction))
@@ -742,10 +758,18 @@ func (f *flexEmbed) mainMargin(c *child) []float64 {
 		return []float64{
 			float64(c.item.MarginLeft),
 			float64(c.item.MarginRight)}
+	case RowReverse:
+		return []float64{
+			float64(c.item.MarginRight),
+			float64(c.item.MarginLeft)}
 	case Column:
 		return []float64{
 			float64(c.item.MarginTop),
 			float64(c.item.MarginBottom)}
+	case ColumnReverse:
+		return []float64{
+			float64(c.item.MarginBottom),
+			float64(c.item.MarginTop)}
 	default:
 		panic("unreachable")
 	}
@@ -753,11 +777,11 @@ func (f *flexEmbed) mainMargin(c *child) []float64 {
 
 func (f *flexEmbed) crossMargin(c *child) []float64 {
 	switch f.Direction {
-	case Row:
+	case Row, RowReverse:
 		return []float64{
 			float64(c.item.MarginTop),
 			float64(c.item.MarginBottom)}
-	case Column:
+	case Column, ColumnReverse:
 		return []float64{
 			float64(c.item.MarginLeft),
 			float64(c.item.MarginRight)}

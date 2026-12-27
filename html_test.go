@@ -569,6 +569,16 @@ func TestParseHTML(t *testing.T) {
 				Position: PositionAbsolute, Width: 100, Height: 100,
 			})),
 		},
+		{
+			name: "flex direction reverse",
+			html: `
+				<view style="flex-direction: row-reverse">
+					<view style="flex-direction: column-reverse"></view>
+				</view>`,
+			expected: (&View{Direction: RowReverse}).AddChild(
+				&View{Direction: ColumnReverse},
+			),
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -210,7 +210,7 @@ The following table lists the available CSS properties:
 | `margin-right` | int          | Any integer value         |
 | `margin-bottom`| int          | Any integer value         |
 | `position`     | Position     | `static`, `absolute`      |
-| `flex-direction` | Direction    | `row`, `column`           |
+| `flex-direction` | Direction    | `row`, `row-reverse`, `column`, `column-reverse` |
 | `flex-wrap`    | FlexWrap     | `no-wrap`, `wrap`, `wrap-reverse` |
 | `justify-content` | Justify      | `flex-start`, `flex-end`, `center`, `space-between`, `space-around` |
 | `align-items`  | AlignItem    | `stretch`, `flex-start`, `flex-end`, `center` |

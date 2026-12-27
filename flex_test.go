@@ -1223,6 +1223,252 @@ func TestMarginsInWrappedLineCrossSize(t *testing.T) {
 	require.Equal(t, 120, flex.calculatedHeight)
 }
 
+func TestReverseDirections(t *testing.T) {
+	tests := []struct {
+		name      string
+		direction Direction
+		first     image.Rectangle
+		second    image.Rectangle
+	}{
+		{
+			name:      "row-reverse",
+			direction: RowReverse,
+			first:     image.Rect(50, 0, 100, 50),
+			second:    image.Rect(0, 0, 50, 50),
+		},
+		{
+			name:      "column-reverse",
+			direction: ColumnReverse,
+			first:     image.Rect(0, 50, 50, 100),
+			second:    image.Rect(0, 0, 50, 50),
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			flex := &View{
+				Width:      100,
+				Height:     100,
+				Direction:  tt.direction,
+				Justify:    JustifyStart,
+				AlignItems: AlignItemStart,
+			}
+
+			mocks := [2]mockHandler{}
+			flex.AddChild(&View{Width: 50, Height: 50, Handler: &mocks[0]})
+			flex.AddChild(&View{Width: 50, Height: 50, Handler: &mocks[1]})
+
+			flex.Update()
+			flex.Draw(nil)
+
+			assert.Equal(t, tt.first, mocks[0].Frame)
+			assert.Equal(t, tt.second, mocks[1].Frame)
+		})
+	}
+}
+
+func TestReverseJustify(t *testing.T) {
+	flex := &View{
+		Width:      200,
+		Height:     100,
+		Direction:  RowReverse,
+		Justify:    JustifyEnd,
+		AlignItems: AlignItemStart,
+	}
+
+	mocks := [2]mockHandler{}
+	flex.AddChild(&View{Width: 50, Height: 50, Handler: &mocks[0]})
+	flex.AddChild(&View{Width: 50, Height: 50, Handler: &mocks[1]})
+
+	flex.Update()
+	flex.Draw(nil)
+
+	// justify-content: flex-end packs the items against the main-end (left) edge.
+	assert.Equal(t, image.Rect(50, 0, 100, 50), mocks[0].Frame)
+	assert.Equal(t, image.Rect(0, 0, 50, 50), mocks[1].Frame)
+}
+
+func TestReverseMargins(t *testing.T) {
+	tests := []struct {
+		name      string
+		direction Direction
+		width     int
+		height    int
+		margin    func(v *View)
+		first     image.Rectangle
+		second    image.Rectangle
+	}{
+		{
+			name:      "row-reverse",
+			direction: RowReverse,
+			width:     200,
+			height:    100,
+			margin: func(v *View) {
+				v.MarginLeft = 10
+				v.MarginRight = 20
+			},
+			first:  image.Rect(130, 0, 180, 50),
+			second: image.Rect(50, 0, 100, 50),
+		},
+		{
+			name:      "column-reverse",
+			direction: ColumnReverse,
+			width:     100,
+			height:    200,
+			margin: func(v *View) {
+				v.MarginTop = 10
+				v.MarginBottom = 20
+			},
+			first:  image.Rect(0, 130, 50, 180),
+			second: image.Rect(0, 50, 50, 100),
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			flex := &View{
+				Width:      tt.width,
+				Height:     tt.height,
+				Direction:  tt.direction,
+				Justify:    JustifyStart,
+				AlignItems: AlignItemStart,
+			}
+
+			mocks := [2]mockHandler{}
+			for i := range mocks {
+				v := &View{Width: 50, Height: 50, Handler: &mocks[i]}
+				tt.margin(v)
+				flex.AddChild(v)
+			}
+
+			flex.Update()
+			flex.Draw(nil)
+
+			// The trailing margin of each item on the main axis faces main-start.
+			assert.Equal(t, tt.first, mocks[0].Frame)
+			assert.Equal(t, tt.second, mocks[1].Frame)
+		})
+	}
+}
+
+func TestReverseSizeInPct(t *testing.T) {
+	tests := []struct {
+		name      string
+		direction Direction
+		want      image.Rectangle
+	}{
+		{
+			name:      "row-reverse",
+			direction: RowReverse,
+			want:      image.Rect(50, 0, 500, 500),
+		},
+		{
+			name:      "column-reverse",
+			direction: ColumnReverse,
+			want:      image.Rect(0, 50, 500, 500),
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			flex := &View{
+				Width:      500,
+				Height:     500,
+				Direction:  tt.direction,
+				Justify:    JustifyStart,
+				AlignItems: AlignItemStart,
+			}
+
+			mock := mockHandler{}
+			flex.AddChild(
+				&View{WidthInPct: 100, HeightInPct: 100, Handler: &mock},
+				&View{Width: 50, Height: 50},
+			)
+
+			flex.Update()
+			flex.Draw(nil)
+
+			// Only the main size is limited to the space left by the sibling.
+			assert.Equal(t, tt.want, mock.Frame)
+		})
+	}
+}
+
+func TestReverseAdjacentItemsShareEdge(t *testing.T) {
+	tests := []struct {
+		name      string
+		direction Direction
+		mainAxis  func(p image.Point) int
+	}{
+		{
+			name:      "row-reverse",
+			direction: RowReverse,
+			mainAxis:  func(p image.Point) int { return p.X },
+		},
+		{
+			name:      "column-reverse",
+			direction: ColumnReverse,
+			mainAxis:  func(p image.Point) int { return p.Y },
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// These sizes put the edge between the last two items on a half pixel.
+			flex := &View{Width: 22, Height: 22, Direction: tt.direction}
+
+			mocks := [3]mockHandler{}
+			for i, grow := range []float64{5, 4, 3} {
+				flex.AddChild(&View{Grow: grow, Handler: &mocks[i]})
+			}
+
+			flex.Update()
+			flex.Draw(nil)
+
+			assert.Equal(t, tt.mainAxis(mocks[0].Frame.Min), tt.mainAxis(mocks[1].Frame.Max))
+			assert.Equal(t, tt.mainAxis(mocks[1].Frame.Min), tt.mainAxis(mocks[2].Frame.Max))
+		})
+	}
+}
+
+func TestReverseAutoSizedContainer(t *testing.T) {
+	tests := []struct {
+		name      string
+		direction Direction
+		first     image.Rectangle
+		second    image.Rectangle
+	}{
+		{
+			name:      "row-reverse",
+			direction: RowReverse,
+			first:     image.Rect(30, 0, 60, 20),
+			second:    image.Rect(0, 0, 30, 20),
+		},
+		{
+			name:      "column-reverse",
+			direction: ColumnReverse,
+			first:     image.Rect(0, 20, 30, 40),
+			second:    image.Rect(0, 0, 30, 20),
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mocks := [2]mockHandler{}
+			first := &View{Width: 30, Height: 20, Handler: &mocks[0]}
+			// The second item has no cross size, so it stretches to the first.
+			second := &View{Width: 30, Handler: &mocks[1]}
+			if tt.direction == ColumnReverse {
+				second = &View{Height: 20, Handler: &mocks[1]}
+			}
+
+			root := &View{Width: 200, Height: 200, AlignItems: AlignItemStart}
+			root.AddChild((&View{Direction: tt.direction}).AddChild(first, second))
+
+			root.Update()
+			root.Draw(nil)
+
+			assert.Equal(t, tt.first, mocks[0].Frame)
+			assert.Equal(t, tt.second, mocks[1].Frame)
+		})
+	}
+}
+
 func flexItemBounds(parent *View, child *View) image.Rectangle {
 	mock := &mockHandler{}
 	child.Handler = mock

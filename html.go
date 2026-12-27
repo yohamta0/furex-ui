@@ -493,8 +493,12 @@ func parseDirection(val string) (any, error) {
 	switch val {
 	case "row":
 		return Row, nil
+	case "row-reverse":
+		return RowReverse, nil
 	case "column":
 		return Column, nil
+	case "column-reverse":
+		return ColumnReverse, nil
 	}
 	return Column, fmt.Errorf("unknown direction: %s", val)
 }
