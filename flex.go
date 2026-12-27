@@ -554,6 +554,11 @@ func (f *flexEmbed) layout(width, height int, container *containerEmbed) {
 		case JustifySpaceAround:
 			spacing = gapSpace / float64(len(line.child))
 			off = spacing / 2
+			// Overflowing items start at the left or top edge even when the
+			// direction is reversed. That edge is the main-end side there.
+			if remFree < 0 && f.Direction.isReverse() {
+				off = remFree
+			}
 		}
 		for _, child := range line.child {
 			child.mainOffset = off + (child.mainMargin[0])

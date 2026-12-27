@@ -1416,6 +1416,69 @@ func TestReverseJustify(t *testing.T) {
 	assert.Equal(t, image.Rect(0, 0, 50, 50), mocks[1].Frame)
 }
 
+func TestReverseJustifyOverflow(t *testing.T) {
+	tests := []struct {
+		name      string
+		direction Direction
+		justify   Justify
+		want      []image.Rectangle
+	}{
+		{
+			name:      "row-reverse space-between",
+			direction: RowReverse,
+			justify:   JustifySpaceBetween,
+			want: []image.Rectangle{
+				image.Rect(20, 0, 100, 10),
+				image.Rect(-10, 0, 20, 10),
+			},
+		},
+		{
+			name:      "row-reverse space-around",
+			direction: RowReverse,
+			justify:   JustifySpaceAround,
+			want: []image.Rectangle{
+				image.Rect(30, 0, 110, 10),
+				image.Rect(0, 0, 30, 10),
+			},
+		},
+		{
+			name:      "column-reverse space-between",
+			direction: ColumnReverse,
+			justify:   JustifySpaceBetween,
+			want: []image.Rectangle{
+				image.Rect(0, 20, 10, 100),
+				image.Rect(0, -10, 10, 20),
+			},
+		},
+		{
+			name:      "column-reverse space-around",
+			direction: ColumnReverse,
+			justify:   JustifySpaceAround,
+			want: []image.Rectangle{
+				image.Rect(0, 30, 10, 110),
+				image.Rect(0, 0, 10, 30),
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := &View{Width: 100, Height: 10, Direction: tt.direction, Justify: tt.justify}
+			items := []*View{{Width: 80}, {Width: 30}}
+			if tt.direction == ColumnReverse {
+				root.Width, root.Height = 10, 100
+				items = []*View{{Height: 80}, {Height: 30}}
+			}
+			root.AddChild(items...)
+
+			root.Update()
+
+			for i, item := range items {
+				assert.Equal(t, tt.want[i], item.Frame())
+			}
+		})
+	}
+}
+
 func TestReverseMargins(t *testing.T) {
 	tests := []struct {
 		name      string
