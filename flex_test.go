@@ -1349,6 +1349,48 @@ func TestReverseMargins(t *testing.T) {
 	}
 }
 
+func TestReverseSizeInPct(t *testing.T) {
+	tests := []struct {
+		name      string
+		direction Direction
+		want      image.Rectangle
+	}{
+		{
+			name:      "row-reverse",
+			direction: RowReverse,
+			want:      image.Rect(50, 0, 500, 500),
+		},
+		{
+			name:      "column-reverse",
+			direction: ColumnReverse,
+			want:      image.Rect(0, 50, 500, 500),
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			flex := &View{
+				Width:      500,
+				Height:     500,
+				Direction:  tt.direction,
+				Justify:    JustifyStart,
+				AlignItems: AlignItemStart,
+			}
+
+			mock := mockHandler{}
+			flex.AddChild(
+				&View{WidthInPct: 100, HeightInPct: 100, Handler: &mock},
+				&View{Width: 50, Height: 50},
+			)
+
+			flex.Update()
+			flex.Draw(nil)
+
+			// Only the main size is limited to the space left by the sibling.
+			assert.Equal(t, tt.want, mock.Frame)
+		})
+	}
+}
+
 func TestReverseAdjacentItemsShareEdge(t *testing.T) {
 	tests := []struct {
 		name      string
