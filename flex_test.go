@@ -1332,6 +1332,33 @@ func TestMarginsIncludedInParentSize(t *testing.T) {
 	require.Equal(t, 40, below.Frame().Min.Y)
 }
 
+func TestWrapAfterZeroSizeItem(t *testing.T) {
+	root := &View{Width: 100, Height: 20, Wrap: Wrap}
+	empty := &View{Height: 10}
+	wide := &View{Width: 120, Height: 10}
+	root.AddChild(empty, wide)
+
+	root.Update()
+
+	assert.Equal(t, image.Rect(0, 0, 0, 10), empty.Frame())
+	assert.Equal(t, image.Rect(0, 10, 120, 20), wide.Frame())
+}
+
+// A nested container is measured before its width is known. A zero-size item
+// must not add a line to the measured height when everything fits in one line.
+func TestZeroSizeItemKeepsNestedWrapHeight(t *testing.T) {
+	root := &View{Width: 100, Height: 100, Direction: Column}
+	row := &View{Wrap: Wrap}
+	row.AddChild(&View{Height: 10}, &View{Width: 10, Height: 10})
+	below := &View{Width: 10, Height: 10}
+	root.AddChild(row, below)
+
+	root.Update()
+
+	assert.Equal(t, image.Rect(0, 0, 100, 10), row.Frame())
+	assert.Equal(t, image.Rect(0, 10, 10, 20), below.Frame())
+}
+
 func TestMarginsInWrappedLineCrossSize(t *testing.T) {
 	flex := &View{
 		Width:     120,

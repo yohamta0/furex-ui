@@ -327,7 +327,11 @@ func (f *flexEmbed) layout(width, height int, container *containerEmbed) {
 			hypotheticalMainSize := child.flexBaseSize +
 				(child.mainMargin[0] + child.mainMargin[1])
 
-			if line.mainSize > 0 && line.mainSize+hypotheticalMainSize > containerMainSize {
+			// Zero-size items also occupy a line. Ignore them while the container
+			// has no size yet, or each would add a line to its intrinsic size.
+			occupied := line.mainSize > 0 ||
+				(containerMainSize > 0 && len(line.child) > 0)
+			if occupied && line.mainSize+hypotheticalMainSize > containerMainSize {
 				lines = append(lines, line)
 				line = flexLine{}
 			}
