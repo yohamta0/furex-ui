@@ -4,6 +4,7 @@ import (
 	"image"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -58,6 +59,24 @@ func TestUpdateWithSize(t *testing.T) {
 	view.Draw(nil)
 	require.Equal(t, image.Rect(95, 95, 105, 105), mock.Frame)
 
+}
+
+func TestHandlerSeesFinalFrames(t *testing.T) {
+	viewport := &View{Grow: 1}
+	panel := (&View{Direction: Column, Grow: 1}).AddChild(wrapView(2, 30), viewport)
+	var seen image.Rectangle
+	// This view is updated before the panel and its children.
+	first := &View{Width: 20, Handler: NewHandler(HandlerOpts{
+		Update: func(*View) { seen = viewport.Frame() },
+	})}
+	root := &View{Width: 200, Height: 100}
+	root.AddChild(first, panel)
+
+	root.Update()
+	assert.Equal(t, image.Rect(20, 10, 200, 100), seen)
+
+	root.UpdateWithSize(100, 50)
+	assert.Equal(t, image.Rect(20, 10, 100, 50), seen)
 }
 
 func TestAddToParent(t *testing.T) {

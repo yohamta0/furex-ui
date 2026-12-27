@@ -107,6 +107,14 @@ func (v *View) startLayout() {
 	v.measureChildren()
 	v.layout(v.frame.Dx(), v.frame.Dy(), &v.containerEmbed)
 	v.isDirty = false
+
+	// Measuring leaves temporary frames inside the children. Replace them now,
+	// because handlers can read the frame of any view.
+	for _, child := range v.children {
+		if child.item.isDirty {
+			child.item.startLayout()
+		}
+	}
 }
 
 // measure calculates the size of the content before the parent is laid out.
