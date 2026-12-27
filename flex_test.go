@@ -1359,6 +1359,125 @@ func TestZeroSizeItemKeepsNestedWrapHeight(t *testing.T) {
 	assert.Equal(t, image.Rect(0, 10, 10, 20), below.Frame())
 }
 
+func wrapView(count, size int) *View {
+	v := &View{Wrap: Wrap}
+	for range count {
+		v.AddChild(&View{Width: size, Height: 10})
+	}
+	return v
+}
+
+func TestNestedWrapSize(t *testing.T) {
+	tests := []struct {
+		name      string
+		align     AlignItem
+		row       *View
+		wantRow   image.Rectangle
+		wantBelow image.Rectangle
+	}{
+		{
+			name:      "one line",
+			row:       wrapView(2, 10),
+			wantRow:   image.Rect(0, 0, 100, 10),
+			wantBelow: image.Rect(0, 10, 10, 20),
+		},
+		{
+			name:      "several lines",
+			row:       wrapView(4, 30),
+			wantRow:   image.Rect(0, 0, 100, 20),
+			wantBelow: image.Rect(0, 20, 10, 30),
+		},
+		{
+			name:      "one line not stretched",
+			align:     AlignItemStart,
+			row:       wrapView(2, 10),
+			wantRow:   image.Rect(0, 0, 20, 10),
+			wantBelow: image.Rect(0, 10, 10, 20),
+		},
+		{
+			name:      "several lines not stretched",
+			align:     AlignItemStart,
+			row:       wrapView(4, 30),
+			wantRow:   image.Rect(0, 0, 100, 20),
+			wantBelow: image.Rect(0, 20, 10, 30),
+		},
+		{
+			name:      "inside another container",
+			row:       (&View{Direction: Column}).AddChild(wrapView(4, 30)),
+			wantRow:   image.Rect(0, 0, 100, 20),
+			wantBelow: image.Rect(0, 20, 10, 30),
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := &View{Width: 100, Height: 100, Direction: Column, AlignItems: tt.align}
+			below := &View{Width: 10, Height: 10}
+			root.AddChild(tt.row, below)
+
+			root.Update()
+
+			assert.Equal(t, tt.wantRow, tt.row.Frame())
+			assert.Equal(t, tt.wantBelow, below.Frame())
+		})
+	}
+}
+
+func TestNestedWrapColumnSize(t *testing.T) {
+	root := &View{Width: 100, Height: 100}
+	column := &View{Direction: Column, Wrap: Wrap}
+	for range 4 {
+		column.AddChild(&View{Width: 10, Height: 30})
+	}
+	right := &View{Width: 10, Height: 10}
+	root.AddChild(column, right)
+
+	root.Update()
+
+	assert.Equal(t, image.Rect(0, 0, 20, 100), column.Frame())
+	assert.Equal(t, image.Rect(20, 0, 30, 10), right.Frame())
+}
+
+func TestNestedWrapResize(t *testing.T) {
+	root := &View{Direction: Column}
+	row := wrapView(6, 30)
+	root.AddChild(row)
+
+	for _, tt := range []struct{ width, wantHeight int }{
+		{width: 100, wantHeight: 20},
+		{width: 40, wantHeight: 60},
+		{width: 200, wantHeight: 10},
+	} {
+		root.UpdateWithSize(tt.width, 100)
+		assert.Equal(t, image.Rect(0, 0, tt.width, tt.wantHeight), row.Frame())
+	}
+}
+
+func TestNestedWrapGrowKeepsSize(t *testing.T) {
+	root := &View{Width: 500, Height: 100}
+	grid := wrapView(20, 40)
+	grid.Grow = 1
+	root.AddChild(grid, &View{Grow: 1})
+
+	for range 3 {
+		root.Layout()
+		root.Update()
+		assert.Equal(t, image.Rect(0, 0, 270, 100), grid.Frame())
+	}
+}
+
+// Both items are 50.5px wide, and the second one covers 50px after rounding.
+// Its content is 51px wide, so it needs two lines.
+func TestNestedWrapUsesRoundedWidth(t *testing.T) {
+	root := &View{Width: 101, Height: 100, AlignItems: AlignItemStart}
+	row := &View{Wrap: Wrap, Grow: 1}
+	row.AddChild(&View{Width: 25, Height: 10}, &View{Width: 26, Height: 10})
+	root.AddChild(&View{Width: 26, Grow: 1}, row)
+
+	root.Update()
+
+	assert.Equal(t, image.Rect(51, 0, 101, 20), row.Frame())
+}
+
 func TestMarginsInWrappedLineCrossSize(t *testing.T) {
 	flex := &View{
 		Width:     120,

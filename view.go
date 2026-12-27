@@ -104,16 +104,83 @@ func (v *View) startLayout() {
 	if !v.hasParent {
 		v.frame = image.Rect(v.Left, v.Top, v.Left+v.Width, v.Top+v.Height)
 	}
-	v.flexEmbed.View = v
-
-	for _, child := range v.children {
-		if child.item.Position == PositionStatic {
-			child.item.startLayout()
-		}
-	}
-
+	v.measureChildren()
 	v.layout(v.frame.Dx(), v.frame.Dy(), &v.containerEmbed)
 	v.isDirty = false
+}
+
+// measure calculates the size of the content before the parent is laid out.
+func (v *View) measure() {
+	v.lock.Lock()
+	defer v.lock.Unlock()
+	v.measureChildren()
+
+	size := v.frame.Size()
+	if v.hasWrap(true) || v.hasWrap(false) {
+		// The frame is from the previous layout, and lines must not break at
+		// its size. Zero stands for a size that is not known yet.
+		size = image.Pt(v.Width, v.Height)
+	}
+	v.layout(size.X, size.Y, &v.containerEmbed)
+	v.isDirty = false
+}
+
+func (v *View) measureChildren() {
+	v.flexEmbed.View = v
+	for _, child := range v.children {
+		if child.item.Position == PositionStatic {
+			child.item.measure()
+		}
+	}
+}
+
+// hasWrap reports whether v or a view inside it wraps rows, or columns if
+// row is false. The height of wrapped rows depends on their width, and the
+// width of wrapped columns depends on their height.
+func (v *View) hasWrap(row bool) bool {
+	if v.Wrap != NoWrap && v.Direction.isRow() == row {
+		return true
+	}
+	for _, child := range v.children {
+		if child.item.Position == PositionStatic && child.item.hasWrap(row) {
+			return true
+		}
+	}
+	return false
+}
+
+// fitSize returns the width of v when it is not stretched, or the height if
+// row is false. Lines break only when they need more than the available size.
+func (v *View) fitSize(row bool, available int) int {
+	size, fixed := v.width(), v.isWidthFixed()
+	if !row {
+		size, fixed = v.height(), v.isHeightFixed()
+	}
+	alongMain := v.Direction.isRow() == row
+	if fixed || !v.hasWrap(row) || (alongMain && v.Wrap == NoWrap) {
+		return size
+	}
+
+	total, largest := 0, 0
+	for _, child := range v.children {
+		c := child.item
+		if c.Position != PositionStatic || c.Display == DisplayNone {
+			continue
+		}
+		childSize, margin := c.width(), c.MarginLeft+c.MarginRight
+		if !row {
+			childSize, margin = c.height(), c.MarginTop+c.MarginBottom
+		}
+		if !alongMain {
+			childSize = c.fitSize(row, available-margin)
+		}
+		total += childSize + margin
+		largest = max(largest, childSize+margin)
+	}
+	if alongMain {
+		return min(total, max(available, largest))
+	}
+	return largest
 }
 
 // UpdateWithSize the view with modified height and width

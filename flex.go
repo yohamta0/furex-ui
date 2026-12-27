@@ -32,6 +32,11 @@ func (d Direction) String() string {
 	}
 }
 
+// isRow reports whether the main axis is horizontal.
+func (d Direction) isRow() bool {
+	return d == Row || d == RowReverse
+}
+
 // isReverse reports whether the main-start and main-end sides are swapped.
 func (d Direction) isReverse() bool {
 	return d == RowReverse || d == ColumnReverse
@@ -302,6 +307,15 @@ func (f *flexEmbed) layout(width, height int, container *containerEmbed) {
 		panic(fmt.Sprint("flex: bad direction ", f.Direction))
 	}
 
+	// The main size of an item that wraps along the cross axis depends on its
+	// cross size.
+	for i, c := range children {
+		if !f.isMainSizeFixed(c.node.item) && f.needsMeasure(c.node.item, !f.Direction.isRow(), containerCrossSize) {
+			f.measureMainSize(c.node, int(containerCrossSize))
+			children[i].flexBaseSize = float64(f.flexBaseSize(c.node))
+		}
+	}
+
 	// §9.3. Main Size Determination
 	// Collect flex items into flex lines
 	var lines []flexLine
@@ -327,11 +341,7 @@ func (f *flexEmbed) layout(width, height int, container *containerEmbed) {
 			hypotheticalMainSize := child.flexBaseSize +
 				(child.mainMargin[0] + child.mainMargin[1])
 
-			// Zero-size items also occupy a line. Ignore them while the container
-			// has no size yet, or each would add a line to its intrinsic size.
-			occupied := line.mainSize > 0 ||
-				(containerMainSize > 0 && len(line.child) > 0)
-			if occupied && line.mainSize+hypotheticalMainSize > containerMainSize {
+			if len(line.child) > 0 && line.mainSize+hypotheticalMainSize > containerMainSize {
 				lines = append(lines, line)
 				line = flexLine{}
 			}
@@ -515,6 +525,12 @@ func (f *flexEmbed) layout(width, height int, container *containerEmbed) {
 	// Determine the hypothetical cross size of each item
 	for l := range lines {
 		for _, c := range lines[l].child {
+			// The cross size of an item that wraps along the main axis depends
+			// on its final main size.
+			if !f.isCrossSizeFixed(c.node.item) && f.needsMeasure(c.node.item, f.Direction.isRow(), containerMainSize) {
+				start, end := f.mainEdges(c, containerMainSize)
+				f.measureCrossSize(c.node, end-start)
+			}
 			c.crossMargin = f.crossMargin(c.node)
 			c.crossSize = float64(
 				f.crossSize(c.node.item.width(), c.node.item.height()),
@@ -766,6 +782,64 @@ func (f *flexEmbed) mainEdges(c *element, containerMainSize float64) (int, int) 
 		start, end = containerMainSize-end, containerMainSize-start
 	}
 	return round(start), round(end)
+}
+
+// needsMeasure reports whether the size of an item depends on how it wraps
+// along the given axis. An item that wraps along both axes is only measured
+// where the container size is known. Measuring it twice at every level of the
+// tree would take exponential time.
+func (f *flexEmbed) needsMeasure(item *View, row bool, containerSize float64) bool {
+	return item.hasWrap(row) && (containerSize > 0 || !item.hasWrap(!row))
+}
+
+// measureMainSize calculates the main size of the content of an item.
+func (f *flexEmbed) measureMainSize(c *child, containerCrossSize int) {
+	item, row := c.item, f.Direction.isRow()
+	margin := f.crossMargin(c)
+	crossSize := max(0, containerCrossSize-int(margin[0]+margin[1]))
+	stretched := f.AlignItems == AlignItemStretch && !f.isCrossSizeFixed(item)
+	if !stretched {
+		crossSize = item.fitSize(!row, crossSize)
+	}
+
+	if row {
+		item.layout(0, crossSize, &item.containerEmbed)
+	} else {
+		item.layout(crossSize, 0, &item.containerEmbed)
+	}
+	if !stretched {
+		if row {
+			item.calculatedHeight = crossSize
+		} else {
+			item.calculatedWidth = crossSize
+		}
+	}
+}
+
+// measureCrossSize calculates the cross size of the content of an item. It
+// keeps the main size, which is the base size if the item is measured again.
+func (f *flexEmbed) measureCrossSize(c *child, mainSize int) {
+	item := c.item
+	if f.Direction.isRow() {
+		width := item.calculatedWidth
+		item.layout(mainSize, 0, &item.containerEmbed)
+		item.calculatedWidth = width
+	} else {
+		height := item.calculatedHeight
+		item.layout(0, mainSize, &item.containerEmbed)
+		item.calculatedHeight = height
+	}
+}
+
+func (f *flexEmbed) isMainSizeFixed(v *View) bool {
+	switch f.Direction {
+	case Row, RowReverse:
+		return v.isWidthFixed()
+	case Column, ColumnReverse:
+		return v.isHeightFixed()
+	default:
+		panic(fmt.Sprint("flex: bad direction ", f.Direction))
+	}
 }
 
 func (f *flexEmbed) isCrossSizeFixed(v *View) bool {
