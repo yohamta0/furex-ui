@@ -1137,6 +1137,73 @@ func TestShrinkZeroSizeItem(t *testing.T) {
 	require.Equal(t, image.Rect(80, 0, 120, 10), right.Frame())
 }
 
+func TestJustifySpaceDistribution(t *testing.T) {
+	tests := []struct {
+		name    string
+		justify Justify
+		width   int
+		want    []image.Rectangle
+	}{
+		{
+			name:    "space-between with free space",
+			justify: JustifySpaceBetween,
+			width:   210,
+			want: []image.Rectangle{
+				image.Rect(0, 0, 80, 10),
+				image.Rect(110, 0, 150, 10),
+				image.Rect(180, 0, 210, 10),
+			},
+		},
+		{
+			name:    "space-around with free space",
+			justify: JustifySpaceAround,
+			width:   210,
+			want: []image.Rectangle{
+				image.Rect(10, 0, 90, 10),
+				image.Rect(110, 0, 150, 10),
+				image.Rect(170, 0, 200, 10),
+			},
+		},
+		{
+			name:    "space-between with overflow",
+			justify: JustifySpaceBetween,
+			width:   100,
+			want: []image.Rectangle{
+				image.Rect(0, 0, 80, 10),
+				image.Rect(80, 0, 80, 10),
+				image.Rect(80, 0, 110, 10),
+			},
+		},
+		{
+			name:    "space-around with overflow",
+			justify: JustifySpaceAround,
+			width:   100,
+			want: []image.Rectangle{
+				image.Rect(0, 0, 80, 10),
+				image.Rect(80, 0, 80, 10),
+				image.Rect(80, 0, 110, 10),
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := &View{Width: tt.width, Height: 10, Justify: tt.justify}
+			items := []*View{
+				{Width: 80},
+				{Width: 40, Shrink: 1},
+				{Width: 30},
+			}
+			root.AddChild(items...)
+
+			root.Update()
+
+			for i, item := range items {
+				assert.Equal(t, tt.want[i], item.Frame())
+			}
+		})
+	}
+}
+
 func TestResizeShrinkNestedGrow(t *testing.T) {
 	root := &View{Direction: Column}
 	children := make([]*View, 3)

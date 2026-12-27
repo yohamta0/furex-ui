@@ -539,6 +539,9 @@ func (f *flexEmbed) layout(width, height int, container *containerEmbed) {
 				(child.mainMargin[0] + child.mainMargin[1])
 		}
 		remFree := containerMainSize - total
+		// Gaps cannot be negative. Overflowing items are packed from the start
+		// instead of being pulled on top of each other.
+		gapSpace := math.Max(0, remFree)
 		off, spacing := 0.0, 0.0
 		switch f.Justify {
 		case JustifyStart:
@@ -547,9 +550,9 @@ func (f *flexEmbed) layout(width, height int, container *containerEmbed) {
 		case JustifyCenter:
 			off = remFree / 2
 		case JustifySpaceBetween:
-			spacing = remFree / float64(len(line.child)-1)
+			spacing = gapSpace / float64(len(line.child)-1)
 		case JustifySpaceAround:
-			spacing = remFree / float64(len(line.child))
+			spacing = gapSpace / float64(len(line.child))
 			off = spacing / 2
 		}
 		for _, child := range line.child {
