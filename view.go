@@ -51,6 +51,10 @@ type View struct {
 	lock      sync.Mutex
 	hasParent bool
 	parent    *View
+
+	// Set by measureChildren, and read through hasWrap.
+	wrapsRows    bool
+	wrapsColumns bool
 }
 
 // Update updates the view
@@ -135,9 +139,13 @@ func (v *View) measure() {
 
 func (v *View) measureChildren() {
 	v.flexEmbed.View = v
+	v.wrapsRows = v.Wrap != NoWrap && v.Direction.isRow()
+	v.wrapsColumns = v.Wrap != NoWrap && !v.Direction.isRow()
 	for _, child := range v.children {
 		if child.item.Position == PositionStatic {
 			child.item.measure()
+			v.wrapsRows = v.wrapsRows || child.item.wrapsRows
+			v.wrapsColumns = v.wrapsColumns || child.item.wrapsColumns
 		}
 	}
 }
@@ -146,15 +154,10 @@ func (v *View) measureChildren() {
 // row is false. The height of wrapped rows depends on their width, and the
 // width of wrapped columns depends on their height.
 func (v *View) hasWrap(row bool) bool {
-	if v.Wrap != NoWrap && v.Direction.isRow() == row {
-		return true
+	if row {
+		return v.wrapsRows
 	}
-	for _, child := range v.children {
-		if child.item.Position == PositionStatic && child.item.hasWrap(row) {
-			return true
-		}
-	}
-	return false
+	return v.wrapsColumns
 }
 
 // fitSize returns the width of v when it is not stretched, or the height if
