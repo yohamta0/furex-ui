@@ -1075,6 +1075,20 @@ func TestShrinkFixedMainSize(t *testing.T) {
 	require.Equal(t, image.Rect(0, 0, 100, 100), child.Frame())
 }
 
+func TestShrinkZeroSizeItem(t *testing.T) {
+	root := &View{Width: 120, Height: 10}
+	left := &View{Width: 80}
+	spacer := &View{Grow: 1, Shrink: 1}
+	right := &View{Width: 40}
+	root.AddChild(left, spacer, right)
+
+	root.Update()
+
+	require.Equal(t, image.Rect(0, 0, 80, 10), left.Frame())
+	require.Equal(t, image.Rect(80, 0, 80, 10), spacer.Frame())
+	require.Equal(t, image.Rect(80, 0, 120, 10), right.Frame())
+}
+
 func TestResizeShrinkNestedGrow(t *testing.T) {
 	root := &View{Direction: Column}
 	children := make([]*View, 3)

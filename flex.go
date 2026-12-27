@@ -436,7 +436,11 @@ func (f *flexEmbed) layout(width, height int, container *containerEmbed) {
 					scaledShrinkFactor := float64(f.mainSize(
 						child.node.item.width(), child.node.item.height(),
 					)) * child.node.item.Shrink
-					r := float64(scaledShrinkFactor) / sumScaledShrinkFactor
+					// The sum is zero when no unfrozen item has any size to give up.
+					r := 0.0
+					if sumScaledShrinkFactor > 0 {
+						r = scaledShrinkFactor / sumScaledShrinkFactor
+					}
 					child.mainSize = float64(f.mainSize(
 						child.node.item.width(), child.node.item.height(),
 					)) - r*math.Abs(float64(remFreeSpace))
