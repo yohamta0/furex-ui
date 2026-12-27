@@ -1367,6 +1367,11 @@ func wrapView(count, size int) *View {
 	return v
 }
 
+func growing(v *View) *View {
+	v.Grow = 1
+	return v
+}
+
 func TestNestedWrapSize(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -1407,6 +1412,25 @@ func TestNestedWrapSize(t *testing.T) {
 			row:       (&View{Wrap: Wrap, Height: 40}).AddChild(&View{Width: 10, Height: 10}, &View{Width: 30, Height: 10}),
 			wantRow:   image.Rect(0, 0, 40, 40),
 			wantBelow: image.Rect(0, 40, 10, 50),
+		},
+		{
+			name:  "item margins not stretched",
+			align: AlignItemStart,
+			row: (&View{Wrap: Wrap}).AddChild(
+				&View{Width: 10, Height: 10, MarginRight: 5},
+				&View{Width: 10, Height: 10, MarginRight: 5},
+			),
+			wantRow:   image.Rect(0, 0, 30, 10),
+			wantBelow: image.Rect(0, 10, 10, 20),
+		},
+		{
+			// The growing row is 60px wide, which is enough for three items.
+			name: "growing inside a fixed width",
+			row: (&View{Direction: Column, Width: 100}).AddChild(
+				(&View{}).AddChild(growing(wrapView(4, 20)), growing(&View{})),
+			),
+			wantRow:   image.Rect(0, 0, 100, 20),
+			wantBelow: image.Rect(0, 20, 10, 30),
 		},
 		{
 			name:      "inside another container",
@@ -1461,8 +1485,7 @@ func TestNestedWrapResize(t *testing.T) {
 
 func TestNestedWrapGrowKeepsSize(t *testing.T) {
 	root := &View{Width: 500, Height: 100}
-	grid := wrapView(20, 40)
-	grid.Grow = 1
+	grid := growing(wrapView(20, 40))
 	root.AddChild(grid, &View{Grow: 1})
 
 	for range 3 {
@@ -1472,17 +1495,43 @@ func TestNestedWrapGrowKeepsSize(t *testing.T) {
 	}
 }
 
-// Both items are 50.5px wide, and the second one covers 50px after rounding.
-// Its content is 51px wide, so it needs two lines.
+// Both items are 50.5px wide, so one covers 51px and the other 50px after
+// rounding. The content is 51px wide and needs two lines in the narrow one.
 func TestNestedWrapUsesRoundedWidth(t *testing.T) {
-	root := &View{Width: 101, Height: 100, AlignItems: AlignItemStart}
-	row := &View{Wrap: Wrap, Grow: 1}
-	row.AddChild(&View{Width: 25, Height: 10}, &View{Width: 26, Height: 10})
-	root.AddChild(&View{Width: 26, Grow: 1}, row)
+	for _, tt := range []struct {
+		direction Direction
+		want      image.Rectangle
+	}{
+		{direction: Row, want: image.Rect(51, 0, 101, 20)},
+		{direction: RowReverse, want: image.Rect(0, 0, 51, 10)},
+	} {
+		t.Run(tt.direction.String(), func(t *testing.T) {
+			root := &View{Width: 101, Height: 100, Direction: tt.direction, AlignItems: AlignItemStart}
+			row := &View{Wrap: Wrap, Grow: 1}
+			row.AddChild(&View{Width: 25, Height: 10}, &View{Width: 26, Height: 10})
+			root.AddChild(&View{Width: 26, Grow: 1}, row)
+
+			root.Update()
+
+			assert.Equal(t, tt.want, row.Frame())
+		})
+	}
+}
+
+// Content that wraps along both axes must be measured once per level. Twice
+// would double the work with every level, and this test would not finish.
+func TestNestedWrapDeepTree(t *testing.T) {
+	inner := (&View{Direction: Column, Wrap: Wrap}).AddChild(wrapView(2, 10))
+	tree := inner
+	for i := range 40 {
+		tree = (&View{Direction: Direction(i % 2)}).AddChild(tree)
+	}
+	root := &View{Width: 100, Height: 100}
+	root.AddChild(tree)
 
 	root.Update()
 
-	assert.Equal(t, image.Rect(51, 0, 101, 20), row.Frame())
+	assert.False(t, inner.Frame().Empty())
 }
 
 func TestMarginsInWrappedLineCrossSize(t *testing.T) {
